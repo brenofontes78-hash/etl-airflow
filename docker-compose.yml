@@ -1,0 +1,54 @@
+name: etl-vendas
+
+x-airflow-common: &airflow-common
+  build: .
+  environment: &airflow-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DEFAULT_TIMEZONE: America/Sao_Paulo
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER:-etl}:${POSTGRES_PASSWORD:-etl}@postgres:5432/airflow
+    # Caminho do projeto dentro do container (usado pela DAG)
+    ETL_PROJECT_DIR: /opt/airflow/project
+    ETL_PYTHON: /usr/local/bin/python
+    # Conexão do ETL (sobrescreve os valores do .env)
+    DB_HOST: postgres
+    DB_PORT: "5432"
+    DB_NAME: vendas
+    DB_USER: ${POSTGRES_USER:-etl}
+    DB_PASSWORD: ${POSTGRES_PASSWORD:-etl}
+  volumes:
+    - ./:/opt/airflow/project
+    - ./airflow/dags:/opt/airflow/dags
+    - airflow-logs:/opt/airflow/logs
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-etl}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-etl}
+      POSTGRES_DB: airflow
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-etl} -d airflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  airflow:
+    <<: *airflow-common
+    command: >
+      bash -c "airflow db migrate && airflow standalone"
+    ports:
+      - "8080:8080"
+
+volumes:
+  postgres-data:
+  airflow-logs:
