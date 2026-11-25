@@ -14,7 +14,9 @@ Pipeline de dados em Python que consolida os registros de vendas de três lojas 
 - [Implementação](#implementação)
 - [Modelo de dados](#modelo-de-dados)
 - [Como executar](#como-executar)
+- [Ambiente reproduzível com Docker](#ambiente-reproduzível-com-docker)
 - [Testes automatizados](#testes-automatizados)
+- [Qualidade de código e CI](#qualidade-de-código-e-ci)
 - [Qualidade dos dados e decisões técnicas](#qualidade-dos-dados-e-decisões-técnicas)
 - [Idempotência e estado atual da tabela](#idempotência-e-estado-atual-da-tabela)
 - [Dashboard](#dashboard)
@@ -37,9 +39,11 @@ Pipeline de dados em Python que consolida os registros de vendas de três lojas 
 | Tabela de destino | `vendas_limpas` |
 | DAG / task | `vendas_pipeline` / `executar_main` |
 | Agendamento | `@daily` |
-| Testes automatizados | 17 passando |
+| Testes automatizados | 31 passando (+1 ignorado por falta de Airflow local) |
+| Cobertura dos módulos do ETL | 100% |
 | Banco de dados | PostgreSQL |
 | Consumo analítico | Power BI |
+| Execução reproduzível | Docker Compose (Postgres + Airflow) |
 
 A execução da task `executar_main` foi validada pelo CLI do Airflow e o volume foi conferido diretamente no PostgreSQL. Duas execuções consecutivas mantiveram exatamente os mesmos totais, confirmando a idempotência da carga.
 
@@ -99,6 +103,9 @@ O Apache Airflow orquestra o processo por meio da DAG `vendas_pipeline`, que aci
 
 ```text
 Etl-airflow/
+├── .github/
+│   └── workflows/
+│       └── ci.yml                  # lint, testes e build no GitHub Actions
 ├── airflow/
 │   └── dags/
 │       └── vendas_pipeline.py      # DAG de orquestração
@@ -111,25 +118,38 @@ Etl-airflow/
 │   │   ├── loja_norte.csv
 │   │   └── loja_sul.csv
 │   └── processed/                  # reservado para saídas intermediárias
+├── docker/
+│   └── postgres/
+│       └── init.sql                # cria o banco `vendas` no primeiro start
 ├── scripts/
 │   ├── a_extract.py                # extração
 │   ├── b_transform.py              # transformação + id_venda
 │   ├── c_load.py                   # carga idempotente + schema
 │   ├── d_validate.py               # validação de qualidade
 │   ├── main.py                     # coordenação + logging
-│   └── logs/pipeline.log           # log de execuções
+│   └── logs/pipeline.log           # log de execuções (não versionado)
 ├── tests/
 │   ├── conftest.py
+│   ├── test_dag.py                 # análise estática + import opcional da DAG
 │   ├── test_extract.py
+│   ├── test_main.py
 │   ├── test_transform.py
 │   ├── test_validate.py
 │   ├── test_load.py
 │   └── test_pipeline.py
+├── .dockerignore
+├── .editorconfig
 ├── .env.example                    # modelo de variáveis de ambiente
 ├── .gitignore
+├── .pre-commit-config.yaml         # hooks de qualidade antes do commit
+├── CHANGELOG.md
+├── Dockerfile
+├── docker-compose.yml              # Airflow + PostgreSQL
+├── LICENSE                         # MIT
+├── pyproject.toml                  # configuração do ruff e da cobertura
 ├── pytest.ini
 ├── requirements.txt                # dependências do ETL (fixadas)
-├── requirements-dev.txt            # dependências de teste
+├── requirements-dev.txt            # dependências de teste e lint
 └── README.md
 ```
 
@@ -137,16 +157,20 @@ Etl-airflow/
 
 | Tecnologia | Utilização | Versão no ambiente de teste |
 |---|---|---|
-| Python | Desenvolvimento do pipeline | 3.14 |
+| Python | Desenvolvimento do pipeline | 3.14 (CI em 3.11 e 3.12) |
 | Pandas | Manipulação e transformação dos dados | 3.0.1 |
 | Apache Airflow | Orquestração do processo ETL | 3.x (`airflow.sdk`) |
 | SQLAlchemy + psycopg2 | Conexão, schema e carga no PostgreSQL | 2.0.48 / 2.9.11 |
-| PostgreSQL | Persistência dos dados | local, porta 5432 |
-| Pytest | Testes automatizados | 9.2.0 |
+| PostgreSQL | Persistência dos dados | 16 (container) / local, porta 5432 |
+| Pytest + pytest-cov | Testes automatizados e cobertura | 9.2.0 / 7.1.0 |
+| Ruff | Lint e formatação | 0.17.6 |
+| Pre-commit | Hooks de qualidade antes do commit | 4.x |
+| Docker + Compose | Ambiente reproduzível | — |
+| GitHub Actions | Integração contínua | — |
 | SQL | Consultas e validação | — |
 | Power BI | Análise e visualização | — |
 
-As dependências do ETL e dos testes estão fixadas em `requirements.txt` e `requirements-dev.txt`. O Apache Airflow é instalado separadamente.
+As dependências do ETL e dos testes estão fixadas em `requirements.txt` e `requirements-dev.txt`. O Apache Airflow é instalado separadamente — ou vem pronto na imagem Docker.
 
 ## Implementação
 
@@ -193,6 +217,8 @@ INDEX (loja)
 ```
 
 ## Como executar
+
+> **Atalho:** se você só quer ver o projeto rodando, pule direto para [Ambiente reproduzível com Docker](#ambiente-reproduzível-com-docker) — é um comando e não exige Python, Airflow ou PostgreSQL instalados.
 
 ### Pré-requisitos
 
@@ -295,25 +321,111 @@ FROM information_schema.table_constraints
 WHERE table_name = 'vendas_limpas';
 ```
 
+## Ambiente reproduzível com Docker
+
+O `docker-compose.yml` sobe o PostgreSQL e o Airflow já configurados, com as DAGs e o projeto montados como volume. É a forma mais rápida de rodar tudo do zero:
+
+```bash
+docker compose up -d --build
+```
+
+O que acontece:
+
+| Serviço | Imagem | Função |
+|---|---|---|
+| `postgres` | `postgres:16-alpine` | Metadados do Airflow + banco `vendas` consumido pelo ETL |
+| `airflow` | build local de `apache/airflow:3.3.0-python3.12` | `airflow db migrate && airflow standalone` |
+
+- Airflow: <http://localhost:8080>
+- A senha do usuário `admin` é gerada no start; aparece no log do container:
+
+  ```bash
+  docker compose logs airflow | grep -i password
+  ```
+
+- O ETL enxerga o projeto em `/opt/airflow/project` (variável `ETL_PROJECT_DIR`), então a DAG `vendas_pipeline` roda sem ajustes.
+- O banco `vendas` é criado por `docker/postgres/init.sql` na primeira subida do volume.
+- As credenciais do Compose vêm de `POSTGRES_USER` / `POSTGRES_PASSWORD` (padrão `etl`/`etl`). Para usar outros valores, defina em um `.env` na raiz — ele está no `.gitignore`.
+
+Comandos úteis:
+
+```bash
+docker compose ps                  # status
+docker compose logs -f airflow     # acompanhar a subida
+docker compose exec airflow python /opt/airflow/project/scripts/main.py   # rodar o ETL direto
+docker compose down                # parar (mantém os dados)
+docker compose down -v             # parar e apagar os volumes
+```
+
+> O container não foi executado nesta máquina (Docker não instalado no ambiente de desenvolvimento). O job `docker` da CI valida `docker compose config` e o build da imagem a cada push.
+>
+> **Porta 5432 ocupada:** se você já tem um PostgreSQL local rodando, mude o mapeamento em `docker-compose.yml` (por exemplo `"5433:5432"`). Dentro da rede do Compose o ETL continua usando `postgres:5432`.
+
 ## Testes automatizados
 
-A suíte cobre extração, transformação, validação, idempotência e montagem da conexão:
+A suíte cobre extração, transformação, validação, carga, orquestração e a configuração da DAG:
 
 ```bash
 python -m pytest
 ```
 
-Resultado atual: **17 passed**.
+Resultado atual: **31 passed, 1 skipped**, com **100% de cobertura** dos módulos em `scripts/`. O teste ignorado é o de importação real da DAG pelo Airflow, que só roda quando o pacote `airflow` está instalado (na CI ele é pulado; no container, roda).
 
 | Arquivo | O que cobre |
 |---|---|
 | `tests/test_extract.py` | Leitura de múltiplos CSVs, metadados de origem e pasta vazia. |
 | `tests/test_transform.py` | Timestamp, faturamento, `id_venda`, duplicata exata e data inválida. |
-| `tests/test_validate.py` | Nulos, quantidade/preço inválidos e `id_venda` duplicado. |
-| `tests/test_load.py` | Carga idempotente em SQLite, DataFrame vazio e URL de conexão. |
+| `tests/test_validate.py` | Nulos, quantidade/preço inválidos, colunas ausentes, DataFrame vazio, data inválida e `id_venda` duplicado. |
+| `tests/test_load.py` | Carga idempotente em SQLite, DataFrame vazio, URL de conexão, DDL no PostgreSQL e erro de conexão. |
 | `tests/test_pipeline.py` | Fluxo completo (extração → transformação → validação → carga) em SQLite. |
+| `tests/test_main.py` | Ordem das etapas do `main.py` e propagação de erro. |
+| `tests/test_dag.py` | Sintaxe, `dag_id`, `schedule`, `catchup`, `max_active_runs`, retentativas e a task `executar_main`. |
 
-O teste de carga usa SQLite em memória, sem tocar no PostgreSQL real.
+O teste de carga usa SQLite em memória, sem tocar no PostgreSQL real. A cobertura é verificada pelo `pytest.ini` e o build falha se cair abaixo de 90%:
+
+```ini
+addopts = -q --cov=scripts --cov-report=term-missing --cov-fail-under=90
+```
+
+## Qualidade de código e CI
+
+### Lint e formatação (ruff)
+
+Configurado em `pyproject.toml` com as regras `E`, `F`, `W`, `I` (ordem de imports), `UP` (sintaxe moderna), `B` (bugs comuns), `SIM`, `LOG` (logger por módulo) e `ISC`:
+
+```bash
+python -m ruff check .        # lint
+python -m ruff format .       # formata
+python -m ruff check --fix .  # corrige o que for seguro
+```
+
+Os módulos usam `logger = logging.getLogger(__name__)`, com o `basicConfig` centralizado no `main.py` — assim cada etapa aparece identificada no log.
+
+### Pre-commit
+
+Instale uma vez e os hooks passam a rodar em todo commit:
+
+```bash
+pip install pre-commit
+pre-commit install
+```
+
+`.pre-commit-config.yaml` executa `ruff --fix`, `ruff-format`, correção de fim de arquivo/espaços, validação de YAML e bloqueio de arquivos acima de 1 MB.
+
+### CI (GitHub Actions)
+
+`.github/workflows/ci.yml` roda em push para `main` e em pull requests, com dois jobs:
+
+| Job | Etapas |
+|---|---|
+| `qualidade` | matriz Python 3.11 e 3.12 → instala `requirements-dev.txt` → `ruff check` → `ruff format --check` → `pytest` |
+| `docker` | `docker compose config -q` e `docker build` da imagem |
+
+### Arquivos de apoio
+
+- `.editorconfig` e `.gitattributes`: padronizam indentação, fim de linha (LF) e encoding entre editores e sistemas.
+- `.dockerignore`: mantém o contexto de build enxuto.
+- `CHANGELOG.md`: histórico de mudanças no formato Keep a Changelog.
 
 ## Qualidade dos dados e decisões técnicas
 
@@ -443,15 +555,17 @@ As consultas usadas como fonte estão em [`dashboard/consultas_powerbi.sql`](./d
 - [x] Definir `catchup=False`, `max_active_runs=1`, `retries` e `retry_delay`.
 - [x] Preencher o `.gitignore` e montar a conexão com `sqlalchemy.URL.create`.
 - [x] Criar `id_venda`, validar nulos/tipos/valores e aplicar PK, checks e índices.
-- [x] Criar testes automatizados (17 passando) e fixar versões.
+- [x] Criar testes automatizados (31 passando, 100% de cobertura) e fixar versões.
 - [ ] Rotacionar a senha que estava no `.env` e confirmar que o arquivo não foi versionado.
 - [ ] Atualizar a fonte no Power BI e substituir a captura do dashboard.
 
 ### Prioridade média
 
-- [ ] Adicionar `Dockerfile`/`docker-compose.yml` com Airflow + PostgreSQL para reprodutibilidade.
+- [x] Adicionar `Dockerfile`/`docker-compose.yml` com Airflow + PostgreSQL para reprodutibilidade.
+- [x] Adicionar CI (lint + testes) no GitHub Actions.
+- [x] Adicionar lint e formatação (`ruff`) com pre-commit.
+- [x] Publicar o projeto em repositório Git com licença MIT e `CHANGELOG`.
 - [ ] Usar uma conexão do Airflow (`AIRFLOW_CONN_*`) ou um gerenciador de segredos em vez do `.env`.
-- [ ] Adicionar CI (lint + testes) no GitHub Actions.
 - [ ] Criar testes de integração com PostgreSQL real (Testcontainers ou serviço do CI).
 - [ ] Adicionar alertas de falha (e-mail/Slack) na DAG.
 - [ ] Avaliar carga incremental/particionada por data.
@@ -459,8 +573,8 @@ As consultas usadas como fonte estão em [`dashboard/consultas_powerbi.sql`](./d
 ### Prioridade baixa
 
 - [ ] Incluir camada analítica versionada (dbt ou views).
-- [ ] Adicionar lint/formatadores (`ruff`, `black`).
 - [ ] Documentar um catálogo de dados e dicionário de métricas.
+- [ ] Separar a DAG em tasks por etapa (extract → transform → validate → load).
 
 ## Competências demonstradas
 
@@ -470,7 +584,9 @@ As consultas usadas como fonte estão em [`dashboard/consultas_powerbi.sql`](./d
 - Modelagem e persistência em PostgreSQL com chave primária, checks e índices.
 - Validação de qualidade de dados e fail-fast.
 - Carga idempotente e diagnóstico de duplicação.
-- Testes automatizados com Pytest.
+- Testes automatizados com Pytest e cobertura monitorada.
+- Lint, formatação e hooks de pré-commit com Ruff.
+- Containerização com Docker Compose e integração contínua no GitHub Actions.
 - Consultas e validação de dados com SQL.
 - Integração entre banco de dados e Power BI.
 - Documentação de decisões técnicas e limitações.
@@ -479,4 +595,4 @@ As consultas usadas como fonte estão em [`dashboard/consultas_powerbi.sql`](./d
 
 **Projeto desenvolvido de forma independente para fins de aprendizado e demonstração de habilidades em Engenharia de Dados.**
 
-Licença: projeto de portfólio, sem licença definida.
+Licença: [MIT](./LICENSE) © 2026 Breno Fontes.
