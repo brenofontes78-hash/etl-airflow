@@ -1,8 +1,8 @@
 -- Consultas usadas como fonte do dashboard no Power BI.
 -- Banco: PostgreSQL | Tabela: vendas_limpas
--- Observação: COUNT(*) representa vendas (linhas) e SUM(quantidade) representa unidades.
+-- COUNT(*) = vendas (linhas) | SUM(quantidade) = unidades vendidas
 
--- 1. Indicadores gerais (cartões)
+-- Indicadores gerais (cartões)
 SELECT
     COUNT(*)                        AS vendas,
     SUM(quantidade)                 AS unidades,
@@ -12,7 +12,7 @@ SELECT
     COUNT(DISTINCT produto)         AS produtos
 FROM vendas_limpas;
 
--- 2. Faturamento por loja
+-- Faturamento por loja
 SELECT
     loja,
     COUNT(*)            AS vendas,
@@ -22,7 +22,7 @@ FROM vendas_limpas
 GROUP BY loja
 ORDER BY faturamento DESC;
 
--- 3. Faturamento por categoria
+-- Faturamento por categoria
 SELECT
     categoria,
     COUNT(*)            AS vendas,
@@ -32,7 +32,7 @@ FROM vendas_limpas
 GROUP BY categoria
 ORDER BY faturamento DESC;
 
--- 4. Top 5 produtos por faturamento
+-- Top 5 produtos por faturamento
 SELECT
     produto,
     SUM(quantidade)     AS unidades,
@@ -42,7 +42,7 @@ GROUP BY produto
 ORDER BY faturamento DESC
 LIMIT 5;
 
--- 5. Desempenho dos vendedores
+-- Desempenho dos vendedores
 SELECT
     vendedor,
     COUNT(*)            AS vendas,
@@ -52,7 +52,7 @@ FROM vendas_limpas
 GROUP BY vendedor
 ORDER BY faturamento DESC;
 
--- 6. Evolução diária do faturamento
+-- Evolução diária do faturamento
 SELECT
     data_venda,
     SUM(faturamento)    AS faturamento,
@@ -61,7 +61,7 @@ FROM vendas_limpas
 GROUP BY data_venda
 ORDER BY data_venda;
 
--- 7. Formas de pagamento
+-- Formas de pagamento
 SELECT
     forma_pagamento,
     COUNT(*)            AS vendas,

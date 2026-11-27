@@ -50,7 +50,7 @@ Pipeline de dados em Python que consolida os registros de vendas de três lojas 
 
 A execução da task `executar_main` foi validada pelo CLI do Airflow e o volume foi conferido diretamente no PostgreSQL. Duas execuções consecutivas mantiveram exatamente os mesmos totais, confirmando a idempotência da carga.
 
-> **Correção aplicada:** o carregamento original usava `if_exists="append"` e acumulou 89.997 linhas em 3 execuções. Hoje a carga é transacional e idempotente (`replace`), a tabela tem 30.000 linhas e o pipeline possui chave única, validações e testes. A captura do dashboard é anterior à correção e ainda mostra os totais triplicados; veja [Dashboard](#dashboard).
+> **Correção aplicada:** o carregamento original usava `if_exists="append"` e acumulou 89.997 linhas em 3 execuções. Hoje a carga é transacional e idempotente (`replace`), a tabela tem 30.000 linhas e o pipeline possui chave única, validações e testes. A captura do dashboard foi atualizada após a correção.
 
 ## Cenário e objetivo
 
@@ -529,8 +529,6 @@ Também foram adicionados:
 | Faturamento total | R$ 72.592.489,11 |
 | Ticket médio | R$ 2.419,75 |
 
-> A imagem abaixo é **histórica**: foi capturada quando a tabela ainda tinha 3 cargas acumuladas. Os números atuais são os da tabela acima.
-
 ![Dashboard de vendas](./dashboard/dashboard_vendas.png)
 
 O painel permite analisar:
@@ -542,10 +540,10 @@ O painel permite analisar:
 - Indicadores gerais de vendas.
 - Segmentações por loja, vendedor, período e categoria.
 
+No gráfico de faturamento ao longo do tempo, os marcadores indicam o dia acima (verde) ou abaixo (vermelho) de R$ 2,4 mi.
+
 As consultas usadas como fonte estão em [`dashboard/consultas_powerbi.sql`](./dashboard/consultas_powerbi.sql).
 
-> A captura acima é anterior à correção de idempotência e mostra os totais de 3 cargas acumuladas (R$ 217,8 mi e 218.487 unidades). A tabela já foi recarregada com uma carga limpa (R$ 72,6 mi e 72.831 unidades); falta atualizar a fonte no Power BI.
->
 > Observação: o card **"Qtd. de Vendas"** exibe `SUM(quantidade)` — ou seja, unidades vendidas — e não a contagem de linhas. O rótulo pode ser ajustado para "Unidades vendidas", usando `COUNT(*)` para o número de vendas.
 
 ## Limitações e próximos passos
@@ -560,7 +558,7 @@ As consultas usadas como fonte estão em [`dashboard/consultas_powerbi.sql`](./d
 - [x] Criar `id_venda`, validar nulos/tipos/valores e aplicar PK, checks e índices.
 - [x] Criar testes automatizados (31 passando, 100% de cobertura) e fixar versões.
 - [ ] Rotacionar a senha que estava no `.env` e confirmar que o arquivo não foi versionado.
-- [ ] Atualizar a fonte no Power BI e substituir a captura do dashboard.
+- [x] Atualizar a fonte no Power BI e substituir a captura do dashboard.
 
 ### Prioridade média
 
