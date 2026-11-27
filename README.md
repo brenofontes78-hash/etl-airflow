@@ -23,7 +23,6 @@ Pipeline de dados em Python que consolida os registros de vendas de três lojas 
 - [Qualidade dos dados e decisões técnicas](#qualidade-dos-dados-e-decisões-técnicas)
 - [Idempotência e estado atual da tabela](#idempotência-e-estado-atual-da-tabela)
 - [Dashboard](#dashboard)
-- [Limitações e próximos passos](#limitações-e-próximos-passos)
 - [Competências demonstradas](#competências-demonstradas)
 
 ## Resultado
@@ -441,7 +440,7 @@ Os arquivos de origem somam 30.000 linhas e **não possuem duplicatas exatas**. 
 | 17.394 | `2026-08-13 05:02:48` | Teclado | 2 | 446,83 | Juliana Alves |
 | 17.489 | `2026-08-13 11:32:20` | Teclado | 2 | 446,83 | Juliana Alves |
 
-O `drop_duplicates()` removia uma delas, resultando em 29.999 linhas — possivelmente descartando uma venda legítima.
+O `drop_duplicates()` removia uma delas, resultando em 29.999 linhas e descartando uma venda legítima.
 
 **Correção:** o pipeline agora gera `id_venda` como SHA-256 do conteúdo completo, incluindo o timestamp, e deduplica apenas por essa chave. Assim:
 
@@ -450,7 +449,7 @@ O `drop_duplicates()` removia uma delas, resultando em 29.999 linhas — possive
 - a tabela tem 30.000 linhas e 30.000 IDs únicos;
 - a chave é estável entre execuções, independentemente da ordem dos arquivos.
 
-**Limitação:** `id_venda` é derivado do conteúdo, não de um identificador da origem. Se a fonte passar a ter um `id_venda` real, ele deve substituir o hash. Duas vendas absolutamente idênticas no mesmo segundo também gerariam o mesmo hash.
+`id_venda` é derivado do conteúdo do registro, não de um identificador da origem. Duas vendas idênticas no mesmo segundo produzem o mesmo hash e uma delas é descartada. Quando a fonte expuser um `id_venda` próprio, ele substitui o hash.
 
 ### Validações antes da carga
 
@@ -516,8 +515,6 @@ Também foram adicionados:
 
 **Validação:** a tabela foi recarregada e duas execuções consecutivas mantiveram **30.000 linhas**, `SUM(faturamento) = 72.592.489,11` e `SUM(quantidade) = 72.831`.
 
-> Para volumes maiores, o próximo passo seria carregar em uma tabela de staging e trocar as tabelas por `RENAME`/partição, reduzindo o tempo de bloqueio do `replace`.
-
 ## Dashboard
 
 ### Indicadores atuais (após a correção)
@@ -544,38 +541,7 @@ No gráfico de faturamento ao longo do tempo, os marcadores indicam o dia acima 
 
 As consultas usadas como fonte estão em [`dashboard/consultas_powerbi.sql`](./dashboard/consultas_powerbi.sql).
 
-> Observação: o card **"Qtd. de Vendas"** exibe `SUM(quantidade)` — ou seja, unidades vendidas — e não a contagem de linhas. O rótulo pode ser ajustado para "Unidades vendidas", usando `COUNT(*)` para o número de vendas.
-
-## Limitações e próximos passos
-
-### Prioridade alta
-
-- [x] Corrigir a idempotência do carregamento (`append` → `replace` transacional).
-- [x] Recarregar a tabela com uma única carga (30.000 linhas).
-- [x] Remover o caminho absoluto da DAG (derivado de `Path(__file__)`, com `ETL_PROJECT_DIR` como override).
-- [x] Definir `catchup=False`, `max_active_runs=1`, `retries` e `retry_delay`.
-- [x] Preencher o `.gitignore` e montar a conexão com `sqlalchemy.URL.create`.
-- [x] Criar `id_venda`, validar nulos/tipos/valores e aplicar PK, checks e índices.
-- [x] Criar testes automatizados (31 passando, 100% de cobertura) e fixar versões.
-- [ ] Rotacionar a senha que estava no `.env` e confirmar que o arquivo não foi versionado.
-- [x] Atualizar a fonte no Power BI e substituir a captura do dashboard.
-
-### Prioridade média
-
-- [x] Adicionar `Dockerfile`/`docker-compose.yml` com Airflow + PostgreSQL para reprodutibilidade.
-- [x] Adicionar CI (lint + testes) no GitHub Actions.
-- [x] Adicionar lint e formatação (`ruff`) com pre-commit.
-- [x] Publicar o projeto em repositório Git com licença MIT e `CHANGELOG`.
-- [ ] Usar uma conexão do Airflow (`AIRFLOW_CONN_*`) ou um gerenciador de segredos em vez do `.env`.
-- [ ] Criar testes de integração com PostgreSQL real (Testcontainers ou serviço do CI).
-- [ ] Adicionar alertas de falha (e-mail/Slack) na DAG.
-- [ ] Avaliar carga incremental/particionada por data.
-
-### Prioridade baixa
-
-- [ ] Incluir camada analítica versionada (dbt ou views).
-- [ ] Documentar um catálogo de dados e dicionário de métricas.
-- [ ] Separar a DAG em tasks por etapa (extract → transform → validate → load).
+> O card **"Qtd. de Vendas"** exibe `SUM(quantidade)` — unidades vendidas — e não a contagem de linhas. O rótulo correto é "Unidades vendidas"; o número de vendas vem de `COUNT(*)`.
 
 ## Competências demonstradas
 
@@ -590,7 +556,7 @@ As consultas usadas como fonte estão em [`dashboard/consultas_powerbi.sql`](./d
 - Containerização com Docker Compose e integração contínua no GitHub Actions.
 - Consultas e validação de dados com SQL.
 - Integração entre banco de dados e Power BI.
-- Documentação de decisões técnicas e limitações.
+- Documentação das decisões técnicas.
 
 ---
 
