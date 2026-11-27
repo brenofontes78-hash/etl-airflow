@@ -1,5 +1,8 @@
 # Pipeline ETL de Vendas — Python, Apache Airflow e PostgreSQL
 
+[![CI](https://github.com/brenofontes78-hash/etl-airflow/actions/workflows/ci.yml/badge.svg)](https://github.com/brenofontes78-hash/etl-airflow/actions/workflows/ci.yml)
+[![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green.svg)](./LICENSE)
+
 Pipeline de dados em Python que consolida os registros de vendas de três lojas (arquivos CSV), trata os dados com Pandas, valida a qualidade e carrega o resultado em uma tabela PostgreSQL. A orquestração é feita pelo Apache Airflow e a tabela final alimenta um dashboard no Power BI.
 
 > **Projeto independente de demonstração técnica para portfólio.** O cenário simula uma operação de varejo; não representa uma implantação em empresa real.

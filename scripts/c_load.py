@@ -85,8 +85,6 @@ def load_data(data, engine=None):
         engine = create_engine(montar_url_conexao(), pool_pre_ping=True)
 
     try:
-        # "replace" recria a tabela dentro de uma única transação.
-        # Assim, reexecuções não duplicam dados (carga idempotente).
         with engine.begin() as conexao:
             data.to_sql(
                 name="vendas_limpas",
