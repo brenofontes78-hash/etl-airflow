@@ -2,30 +2,31 @@
 
 [![CI](https://github.com/brenofontes78-hash/etl-airflow/actions/workflows/ci.yml/badge.svg)](https://github.com/brenofontes78-hash/etl-airflow/actions/workflows/ci.yml)
 [![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green.svg)](./LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
 
-Pipeline de dados em Python que consolida os registros de vendas de três lojas (arquivos CSV), trata os dados com Pandas, valida a qualidade e carrega o resultado em uma tabela PostgreSQL. A orquestração é feita pelo Apache Airflow e a tabela final alimenta um dashboard no Power BI.
+Pipeline de dados que consolida os registros de vendas de três lojas, trata e valida os dados com Pandas e carrega o resultado em PostgreSQL. A orquestração é feita pelo Apache Airflow e a tabela final alimenta um dashboard no Power BI.
 
-> **Projeto independente de demonstração técnica para portfólio.** O cenário simula uma operação de varejo; não representa uma implantação em empresa real.
+> Projeto independente de demonstração técnica. O cenário simula uma operação de varejo e não representa uma implantação em empresa real.
 
 ## Sumário
 
-- [Resultado](#resultado)
+- [Resultados](#resultados)
 - [Cenário e objetivo](#cenário-e-objetivo)
 - [Arquitetura](#arquitetura)
 - [Estrutura do repositório](#estrutura-do-repositório)
-- [Tecnologias](#tecnologias)
+- [Stack](#stack)
 - [Implementação](#implementação)
 - [Modelo de dados](#modelo-de-dados)
 - [Como executar](#como-executar)
-- [Ambiente reproduzível com Docker](#ambiente-reproduzível-com-docker)
-- [Testes automatizados](#testes-automatizados)
-- [Qualidade de código e CI](#qualidade-de-código-e-ci)
-- [Qualidade dos dados e decisões técnicas](#qualidade-dos-dados-e-decisões-técnicas)
-- [Idempotência e estado atual da tabela](#idempotência-e-estado-atual-da-tabela)
+- [Ambiente com Docker](#ambiente-com-docker)
+- [Testes](#testes)
+- [Qualidade e CI](#qualidade-e-ci)
+- [Decisões de projeto](#decisões-de-projeto)
 - [Dashboard](#dashboard)
 - [Competências demonstradas](#competências-demonstradas)
+- [Licença](#licença)
 
-## Resultado
+## Resultados
 
 | Indicador | Resultado |
 |---|---:|
@@ -41,23 +42,21 @@ Pipeline de dados em Python que consolida os registros de vendas de três lojas 
 | Tabela de destino | `vendas_limpas` |
 | DAG / task | `vendas_pipeline` / `executar_main` |
 | Agendamento | `@daily` |
-| Testes automatizados | 31 passando (+1 ignorado por falta de Airflow local) |
+| Testes automatizados | 31 passando (+1 ignorado sem Airflow local) |
 | Cobertura dos módulos do ETL | 100% |
 | Banco de dados | PostgreSQL |
 | Consumo analítico | Power BI |
-| Execução reproduzível | Docker Compose (Postgres + Airflow) |
+| Execução reproduzível | Docker Compose (PostgreSQL + Airflow) |
 
-A execução da task `executar_main` foi validada pelo CLI do Airflow e o volume foi conferido diretamente no PostgreSQL. Duas execuções consecutivas mantiveram exatamente os mesmos totais, confirmando a idempotência da carga.
-
-> **Correção aplicada:** o carregamento original usava `if_exists="append"` e acumulou 89.997 linhas em 3 execuções. Hoje a carga é transacional e idempotente (`replace`), a tabela tem 30.000 linhas e o pipeline possui chave única, validações e testes. A captura do dashboard foi atualizada após a correção.
+A execução da task `executar_main` é validada pelo CLI do Airflow e o volume é conferido diretamente no PostgreSQL. Duas execuções consecutivas mantêm exatamente os mesmos totais, o que confirma a idempotência da carga.
 
 ## Cenário e objetivo
 
 O projeto simula uma empresa varejista com três unidades comerciais que disponibilizam seus registros de vendas em arquivos CSV separados (`loja_centro.csv`, `loja_norte.csv`, `loja_sul.csv`).
 
-A consolidação manual dos arquivos dificultaria a geração de relatórios e a análise conjunta dos resultados das lojas. A solução centraliza os dados em uma única tabela, estabelecendo um fluxo de extração, transformação, validação e carregamento que permite utilizar as informações em consultas SQL e análises no Power BI.
+A consolidação manual dificultaria a geração de relatórios e a análise conjunta das lojas. A solução centraliza os dados em uma única tabela e estabelece um fluxo de extração, transformação, validação e carga que sustenta consultas SQL e análises no Power BI.
 
-**Objetivo técnico:** desenvolver e orquestrar um pipeline ETL que integre diferentes fontes de dados, padronize os registros, valide a qualidade e disponibilize uma base consolidada para análise.
+**Objetivo técnico:** orquestrar um pipeline ETL que integre fontes distintas, padronize os registros, valide a qualidade e disponibilize uma base consolidada para análise.
 
 ## Arquitetura
 
@@ -96,10 +95,10 @@ flowchart LR
 1. **Extração:** leitura dos três CSVs, com loja, arquivo de origem e linha de origem identificados.
 2. **Transformação:** conversão de data/hora, cálculo de faturamento, padronização de texto e geração de `id_venda`.
 3. **Validação:** verificação de colunas, nulos, tipos, valores positivos e unicidade da chave.
-4. **Carregamento:** recriação transacional da tabela `vendas_limpas`, com chave primária, checks e índices.
+4. **Carga:** recriação transacional da tabela `vendas_limpas`, com chave primária, checks e índices.
 5. **Disponibilização:** uso da tabela consolidada como fonte de consultas e visualizações no Power BI.
 
-O Apache Airflow orquestra o processo por meio da DAG `vendas_pipeline`, que aciona a task `executar_main`.
+A DAG `vendas_pipeline` aciona a task `executar_main`, que executa o ETL completo.
 
 ## Estrutura do repositório
 
@@ -144,7 +143,6 @@ Etl-airflow/
 ├── .env.example                    # modelo de variáveis de ambiente
 ├── .gitignore
 ├── .pre-commit-config.yaml         # hooks de qualidade antes do commit
-├── CHANGELOG.md
 ├── Dockerfile
 ├── docker-compose.yml              # Airflow + PostgreSQL
 ├── LICENSE                         # MIT
@@ -155,7 +153,7 @@ Etl-airflow/
 └── README.md
 ```
 
-## Tecnologias
+## Stack
 
 | Tecnologia | Utilização | Versão no ambiente de teste |
 |---|---|---|
@@ -172,21 +170,21 @@ Etl-airflow/
 | SQL | Consultas e validação | — |
 | Power BI | Análise e visualização | — |
 
-As dependências do ETL e dos testes estão fixadas em `requirements.txt` e `requirements-dev.txt`. O Apache Airflow é instalado separadamente — ou vem pronto na imagem Docker.
+As dependências do ETL e dos testes estão fixadas em `requirements.txt` e `requirements-dev.txt`. O Apache Airflow é instalado separadamente ou vem pronto na imagem Docker.
 
 ## Implementação
 
-As responsabilidades do processo foram separadas em módulos Python:
+As responsabilidades do processo são separadas em módulos Python:
 
 | Arquivo | Responsabilidade |
 |---|---|
 | `a_extract.py` | Lê os `data/raw/*.csv` em ordem, deriva `loja` do nome do arquivo e adiciona `arquivo_origem` e `linha_origem` para rastreabilidade. |
 | `b_transform.py` | Converte `data_venda` em timestamp, mantém `data_venda` como data, calcula `faturamento`, padroniza textos e gera `id_venda` por hash SHA-256 do conteúdo. |
-| `d_validate.py` | Valida colunas obrigatórias, nulos, tipo de `quantidade`, valores positivos, datas e unicidade de `id_venda`. Falha antes de qualquer carga inválida. |
+| `d_validate.py` | Valida colunas obrigatórias, nulos, tipo de `quantidade`, valores positivos, datas e unicidade de `id_venda`. Interrompe o fluxo antes de qualquer carga inválida. |
 | `c_load.py` | Monta a conexão com `URL.create`, recria `vendas_limpas` em transação, aplica tipos e cria PK, checks e índices. |
 | `main.py` | Orquestra extração → transformação → validação → carga, com log em arquivo e console. |
 
-A separação facilita a manutenção e deixa explícita a responsabilidade de cada etapa. O `main.py` também pode ser executado sem Airflow, o que ajuda no desenvolvimento local.
+O `main.py` também pode ser executado sem Airflow, o que permite testar o ETL localmente.
 
 ## Modelo de dados
 
@@ -220,12 +218,12 @@ INDEX (loja)
 
 ## Como executar
 
-> **Atalho:** se você só quer ver o projeto rodando, pule direto para [Ambiente reproduzível com Docker](#ambiente-reproduzível-com-docker) — é um comando e não exige Python, Airflow ou PostgreSQL instalados.
+> **Atalho:** para ver o projeto rodando sem instalar Python, Airflow ou PostgreSQL, use o [ambiente com Docker](#ambiente-com-docker).
 
 ### Pré-requisitos
 
 - Python 3.11+ (validado em 3.14; o Pandas 3.0 exige 3.11+).
-- Apache Airflow 3.x configurado.
+- Apache Airflow 3.x configurado, quando a execução for pela DAG.
 - PostgreSQL em execução, com banco e usuário criados.
 - Arquivos CSV nos caminhos esperados (`data/raw/`).
 - Power BI Desktop (opcional, apenas para o dashboard).
@@ -246,7 +244,7 @@ cp .env.example .env
 | `DB_PORT` | Porta | `5432` |
 | `DB_NAME` | Nome do banco | `meubanco` |
 
-O `.env` deve ficar na raiz do projeto e já está no `.gitignore`. Nunca versione esse arquivo: use o `.env.example` como referência.
+O `.env` fica na raiz do projeto e está no `.gitignore`. Use o `.env.example` como referência e nunca versione credenciais.
 
 Instale as dependências:
 
@@ -259,9 +257,9 @@ pip install -r requirements.txt
 pip install -r requirements-dev.txt
 ```
 
-> O Apache Airflow não está no `requirements.txt` porque costuma ser instalado à parte. A DAG executa o ETL com o mesmo interpretador do Airflow (`sys.executable`); se as dependências estiverem em outro venv, defina `ETL_PYTHON` com o caminho desse interpretador.
+O Apache Airflow não está no `requirements.txt` porque costuma ser instalado à parte. A DAG executa o ETL com o mesmo interpretador do Airflow (`sys.executable`); se as dependências estiverem em outro venv, defina `ETL_PYTHON` com o caminho desse interpretador.
 
-### Opção A — execução local, sem Airflow
+### Execução local, sem Airflow
 
 ```bash
 cd scripts
@@ -270,9 +268,9 @@ python main.py
 
 O log é gravado em `scripts/logs/pipeline.log` e também exibido no console.
 
-### Opção B — execução pelo Airflow
+### Execução pelo Airflow
 
-1. Aponte o `dags_folder` do Airflow para a pasta `airflow/dags` do projeto (ou copie `vendas_pipeline.py` para a pasta de DAGs configurada).
+1. Aponte o `dags_folder` do Airflow para a pasta `airflow/dags` do projeto ou copie `vendas_pipeline.py` para a pasta de DAGs configurada.
 2. Confirme que a DAG foi reconhecida:
 
    ```bash
@@ -291,9 +289,9 @@ O log é gravado em `scripts/logs/pipeline.log` e também exibido no console.
    airflow dags unpause vendas_pipeline
    ```
 
-> **Caminho do projeto:** a DAG deriva a raiz de `Path(__file__).resolve().parents[2]`. Se o arquivo for copiado para fora do repositório, defina `ETL_PROJECT_DIR` com o caminho da raiz. Para usar um interpretador diferente do Airflow, defina `ETL_PYTHON`.
+A DAG deriva a raiz do projeto de `Path(__file__).resolve().parents[2]`. Se o arquivo for copiado para fora do repositório, defina `ETL_PROJECT_DIR` com o caminho da raiz. Para usar um interpretador diferente do Airflow, defina `ETL_PYTHON`.
 
-> **`catchup` desativado:** a DAG usa `catchup=False` e `max_active_runs=1`, além de `retries=2` com intervalo de 5 minutos. Assim, ativar a DAG não dispara o histórico desde `2026-09-01` nem execuções concorrentes.
+A DAG usa `catchup=False` e `max_active_runs=1`, além de `retries=2` com intervalo de 5 minutos. Ativar a DAG não dispara execuções retroativas nem permite execuções concorrentes.
 
 ### Validação no PostgreSQL
 
@@ -306,7 +304,7 @@ SELECT
 FROM vendas_limpas;
 ```
 
-Valores esperados para **uma carga**:
+Valores esperados para uma carga:
 
 | Métrica | Valor |
 |---|---:|
@@ -323,15 +321,13 @@ FROM information_schema.table_constraints
 WHERE table_name = 'vendas_limpas';
 ```
 
-## Ambiente reproduzível com Docker
+## Ambiente com Docker
 
-O `docker-compose.yml` sobe o PostgreSQL e o Airflow já configurados, com as DAGs e o projeto montados como volume. É a forma mais rápida de rodar tudo do zero:
+O `docker-compose.yml` sobe o PostgreSQL e o Airflow configurados, com as DAGs e o projeto montados como volume:
 
 ```bash
 docker compose up -d --build
 ```
-
-O que acontece:
 
 | Serviço | Imagem | Função |
 |---|---|---|
@@ -339,7 +335,7 @@ O que acontece:
 | `airflow` | build local de `apache/airflow:3.3.0-python3.12` | `airflow db migrate && airflow standalone` |
 
 - Airflow: <http://localhost:8080>
-- A senha do usuário `admin` é gerada no start; aparece no log do container:
+- A senha do usuário `admin` é gerada no start e aparece no log do container:
 
   ```bash
   docker compose logs airflow | grep -i password
@@ -359,11 +355,9 @@ docker compose down                # parar (mantém os dados)
 docker compose down -v             # parar e apagar os volumes
 ```
 
-> O container não foi executado nesta máquina (Docker não instalado no ambiente de desenvolvimento). O job `docker` da CI valida `docker compose config` e o build da imagem a cada push.
->
-> **Porta 5432 ocupada:** se você já tem um PostgreSQL local rodando, mude o mapeamento em `docker-compose.yml` (por exemplo `"5433:5432"`). Dentro da rede do Compose o ETL continua usando `postgres:5432`.
+Se a porta 5432 já estiver em uso, altere o mapeamento em `docker-compose.yml` (por exemplo `"5433:5432"`). Dentro da rede do Compose o ETL continua usando `postgres:5432`.
 
-## Testes automatizados
+## Testes
 
 A suíte cobre extração, transformação, validação, carga, orquestração e a configuração da DAG:
 
@@ -371,7 +365,7 @@ A suíte cobre extração, transformação, validação, carga, orquestração e
 python -m pytest
 ```
 
-Resultado atual: **31 passed, 1 skipped**, com **100% de cobertura** dos módulos em `scripts/`. O teste ignorado é o de importação real da DAG pelo Airflow, que só roda quando o pacote `airflow` está instalado (na CI ele é pulado; no container, roda).
+Resultado atual: **31 passed, 1 skipped**, com **100% de cobertura** dos módulos em `scripts/`. O teste ignorado importa a DAG pelo Airflow real e roda apenas quando o pacote `airflow` está instalado — no container, ele é executado.
 
 | Arquivo | O que cobre |
 |---|---|
@@ -383,13 +377,13 @@ Resultado atual: **31 passed, 1 skipped**, com **100% de cobertura** dos módulo
 | `tests/test_main.py` | Ordem das etapas do `main.py` e propagação de erro. |
 | `tests/test_dag.py` | Sintaxe, `dag_id`, `schedule`, `catchup`, `max_active_runs`, retentativas e a task `executar_main`. |
 
-O teste de carga usa SQLite em memória, sem tocar no PostgreSQL real. A cobertura é verificada pelo `pytest.ini` e o build falha se cair abaixo de 90%:
+O teste de carga usa SQLite em memória, sem tocar no PostgreSQL real. A cobertura é verificada pelo `pytest.ini` e o build falha abaixo de 90%:
 
 ```ini
 addopts = -q --cov=scripts --cov-report=term-missing --cov-fail-under=90
 ```
 
-## Qualidade de código e CI
+## Qualidade e CI
 
 ### Lint e formatação (ruff)
 
@@ -401,7 +395,7 @@ python -m ruff format .       # formata
 python -m ruff check --fix .  # corrige o que for seguro
 ```
 
-Os módulos usam `logger = logging.getLogger(__name__)`, com o `basicConfig` centralizado no `main.py` — assim cada etapa aparece identificada no log.
+Os módulos usam `logger = logging.getLogger(__name__)`, com o `basicConfig` centralizado no `main.py`, de modo que cada etapa aparece identificada no log.
 
 ### Pre-commit
 
@@ -412,11 +406,11 @@ pip install pre-commit
 pre-commit install
 ```
 
-`.pre-commit-config.yaml` executa `ruff --fix`, `ruff-format`, correção de fim de arquivo/espaços, validação de YAML e bloqueio de arquivos acima de 1 MB.
+O `.pre-commit-config.yaml` executa `ruff --fix`, `ruff-format`, correção de fim de arquivo e espaços, validação de YAML e bloqueio de arquivos acima de 1 MB.
 
 ### CI (GitHub Actions)
 
-`.github/workflows/ci.yml` roda em push para `main` e em pull requests, com dois jobs:
+O `.github/workflows/ci.yml` roda em push para `main` e em pull requests, com dois jobs:
 
 | Job | Etapas |
 |---|---|
@@ -427,22 +421,14 @@ pre-commit install
 
 - `.editorconfig` e `.gitattributes`: padronizam indentação, fim de linha (LF) e encoding entre editores e sistemas.
 - `.dockerignore`: mantém o contexto de build enxuto.
-- `CHANGELOG.md`: histórico de mudanças no formato Keep a Changelog.
 
-## Qualidade dos dados e decisões técnicas
+## Decisões de projeto
 
 ### Chave única e deduplicação
 
-Os arquivos de origem somam 30.000 linhas e **não possuem duplicatas exatas**. Na primeira versão, a transformação convertia `data_venda` para `DATE` antes de deduplicar. Duas vendas da loja Norte, do mesmo produto e vendedor, em horários diferentes do mesmo dia, passaram a parecer iguais:
+Os arquivos de origem somam 30.000 linhas e não possuem duplicatas exatas. A deduplicação não pode usar `data_venda` isoladamente: duas vendas do mesmo produto e vendedor, no mesmo dia e em horários diferentes, seriam tratadas como iguais.
 
-| Linha | `data_venda` original | Produto | Qtd. | Preço | Vendedor |
-|---|---|---|---:|---:|---|
-| 17.394 | `2026-08-13 05:02:48` | Teclado | 2 | 446,83 | Juliana Alves |
-| 17.489 | `2026-08-13 11:32:20` | Teclado | 2 | 446,83 | Juliana Alves |
-
-O `drop_duplicates()` removia uma delas, resultando em 29.999 linhas e descartando uma venda legítima.
-
-**Correção:** o pipeline agora gera `id_venda` como SHA-256 do conteúdo completo, incluindo o timestamp, e deduplica apenas por essa chave. Assim:
+Por isso o pipeline gera `id_venda` como SHA-256 do conteúdo completo, incluindo o timestamp, e deduplica apenas por essa chave. Com isso:
 
 - vendas no mesmo dia em horários diferentes são preservadas;
 - apenas duplicatas exatas são removidas (0 na base atual);
@@ -465,27 +451,9 @@ O módulo `d_validate.py` interrompe o pipeline quando encontra:
 
 O banco reforça as regras com `PRIMARY KEY` e `CHECK` constraints, evitando que dados inválidos entrem por outro caminho.
 
-### Encoding
+### Idempotência da carga
 
-Os CSVs estão em UTF-8 e são lidos corretamente pelo Pandas. A exibição de acentos corrompidos no console do Windows é apenas efeito do code page do terminal, não um problema nos dados.
-
-## Idempotência e estado atual da tabela
-
-O carregamento original usava:
-
-```python
-data.to_sql(name="vendas_limpas", if_exists="append", ...)
-```
-
-Com `append`, cada execução **adicionava** 29.999 linhas. Três execuções deixaram a tabela com **89.997 linhas** e os totais três vezes maiores:
-
-- `SUM(faturamento)` = **217.774.786,35** (3 × 72.591.595,45);
-- `SUM(quantidade)` = **218.487** (3 × 72.829);
-- o dashboard exibia **217,8 mi** e **218.487** unidades, confirmando a triplicação.
-
-### Correção aplicada
-
-O `c_load.py` agora usa `if_exists="replace"` dentro de `engine.begin()`:
+O `c_load.py` usa `if_exists="replace"` dentro de `engine.begin()`:
 
 ```python
 with engine.begin() as conexao:
@@ -505,19 +473,15 @@ with engine.begin() as conexao:
 
 No PostgreSQL, `DROP`/`CREATE`/`INSERT` e as restrições acontecem em uma única transação: leitores continuam vendo a versão anterior até o commit e reexecuções não duplicam dados.
 
-Também foram adicionados:
+A DAG também define `catchup=False`, `max_active_runs=1`, `retries=2` e `retry_delay` de 5 minutos. O carregamento valida DataFrame vazio e variáveis de ambiente ausentes, e a conexão é montada com `sqlalchemy.URL.create` para suportar senhas com caracteres especiais.
 
-- `catchup=False` e `max_active_runs=1` na DAG;
-- `retries=2` e `retry_delay` de 5 minutos;
-- validação de DataFrame vazio e de variáveis de ambiente ausentes;
-- conexão montada com `sqlalchemy.URL.create`, para que senhas com caracteres especiais não quebrem a URL;
-- schema explícito, PK, checks e índices recriados a cada carga.
+### Encoding
 
-**Validação:** a tabela foi recarregada e duas execuções consecutivas mantiveram **30.000 linhas**, `SUM(faturamento) = 72.592.489,11` e `SUM(quantidade) = 72.831`.
+Os CSVs estão em UTF-8 e são lidos corretamente pelo Pandas. A exibição de acentos corrompidos no console do Windows é efeito do code page do terminal, não dos dados.
 
 ## Dashboard
 
-### Indicadores atuais (após a correção)
+### Indicadores
 
 | Métrica | Valor |
 |---|---:|
@@ -541,12 +505,12 @@ No gráfico de faturamento ao longo do tempo, os marcadores indicam o dia acima 
 
 As consultas usadas como fonte estão em [`dashboard/consultas_powerbi.sql`](./dashboard/consultas_powerbi.sql).
 
-> O card **"Qtd. de Vendas"** exibe `SUM(quantidade)` — unidades vendidas — e não a contagem de linhas. O rótulo correto é "Unidades vendidas"; o número de vendas vem de `COUNT(*)`.
+O card **"Qtd. de Vendas"** apresenta `SUM(quantidade)`, ou seja, unidades vendidas. A contagem de vendas é `COUNT(*)`; o rótulo correto para o card é "Unidades vendidas".
 
 ## Competências demonstradas
 
 - Desenvolvimento de pipelines ETL com Python.
-- Manipulação de dados utilizando Pandas.
+- Manipulação de dados com Pandas.
 - Orquestração de processos com Apache Airflow.
 - Modelagem e persistência em PostgreSQL com chave primária, checks e índices.
 - Validação de qualidade de dados e fail-fast.
@@ -556,10 +520,10 @@ As consultas usadas como fonte estão em [`dashboard/consultas_powerbi.sql`](./d
 - Containerização com Docker Compose e integração contínua no GitHub Actions.
 - Consultas e validação de dados com SQL.
 - Integração entre banco de dados e Power BI.
-- Documentação das decisões técnicas.
+- Documentação de decisões técnicas.
 
----
+## Licença
 
-**Projeto desenvolvido de forma independente para fins de aprendizado e demonstração de habilidades em Engenharia de Dados.**
+Distribuído sob a licença MIT. Consulte [`LICENSE`](./LICENSE).
 
-Licença: [MIT](./LICENSE) © 2026 Breno Fontes.
+© 2026 Breno Fontes.
